@@ -1,0 +1,37 @@
+name: C-MAPSS benchmark
+
+on:
+  push:
+    paths: ['maintenance/**', 'data/*.txt', 'requirements-benchmark.txt', '.github/workflows/benchmark.yml']
+  pull_request:
+    paths: ['maintenance/**', 'data/*.txt', 'requirements-benchmark.txt', '.github/workflows/benchmark.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-benchmark.txt
+      - run: python -m pip install -r requirements-benchmark.txt
+      - run: python -m maintenance.benchmark --output benchmark-run
+      - name: Check the evaluation artifacts
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = Path("benchmark-run")
+          metrics = json.loads((report / "metrics.json").read_text())
+          assert sorted(metrics) == ["FD001", "FD002", "FD003", "FD004"]
+          assert [metrics[key]["test_engines"] for key in sorted(metrics)] == [100, 259, 100, 248]
+          assert (report / "predictions.csv").stat().st_size > 0
+          assert (report / "rul-benchmark.png").stat().st_size > 0
+          PY

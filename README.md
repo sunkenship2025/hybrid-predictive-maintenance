@@ -1,104 +1,50 @@
-# Hybrid Predictive Maintenance using Enhanced CMAPSS Dataset
+# Hybrid Predictive Maintenance
 
-This project builds a hybrid system to predict both engine degradation stages and Remaining Useful Life (RUL) using machine learning models on the NASA CMAPSS datasets.
+Estimate the remaining useful life of simulated turbofan engines and explore how their sensor profiles change as they degrade. The project pairs an auditable C-MAPSS benchmark with the team's notebooks on degradation-stage classification, RUL regression, and risk scoring.
 
----
+![Official C-MAPSS test RMSE comparing the sensor model and lifetime baseline across all four subsets](results/rul-benchmark.png)
 
-## Project Structure
+## Reproduce the benchmark
 
-| Folder         | Description |
-|----------------|-------------|
-| `data/`        | Raw CMAPSS files, cleaned sensor data, clustered datasets, and manually corrected cluster stages for FD001–FD004 |
-| `figures/`     | Visualizations from Phase 1, Phase 2, and Phase 2.5: PCA, t-SNE, cluster distributions, top sensor plots, heatmaps, dendrograms, elbow curves |
-| `report/`      | Evaluation metrics, summaries (markdown and JSON), sensor variance rankings, cluster summaries |
-| `notebooks/`   | Phase-wise Jupyter notebooks containing implementation and explanations |
-| `scripts/`     | Python scripts exported from notebooks for reproducibility |
-| `docs/`        | (Optional) Space to compile the final technical report using Typst or LaTeX |
+Use Python 3.11 or 3.12. The raw C-MAPSS files are included in [data](data), so this run requires no credentials, external service, or saved model.
 
----
+```sh
+python -m pip install -r requirements-benchmark.txt
+python -m maintenance.benchmark --subset all --output results
+```
 
-## Project Phases
+Use `--subset FD001` for a shorter run. The command writes [metrics](results/metrics.json), a [prediction for each held-out engine](results/predictions.csv), and the chart above. It leaves the original notebook artifacts and raw files in place.
 
-### Phase 1: Data Cleaning and Normalization
-- Loaded CMAPSS raw datasets (FD001 to FD004)
-- Assigned proper column names
-- Dropped constant sensors (zero variance)
-- Applied MinMaxScaler normalization to all sensor features
-- Saved cleaned datasets for further use
-- Generated **correlation heatmaps** to compare sensor relationships before and after normalization
+## Official test results
 
-### Phase 2: Clustering and Degradation Stage Labeling
-- Performed unsupervised clustering using KMeans and Agglomerative Clustering (5 stages each)
-- Validated clustering quality using **silhouette scores** and **elbow curves**
-- Applied PCA and t-SNE to visualize sensor behavior in 2D
-- Assigned cluster labels (`Stage 0` to `Stage 4`) for both methods
-- Plotted:
-  - Cluster projections (PCA/t-SNE)
-  - Cluster distributions
-  - Stage-wise average cycle (time)
-  - High-variance sensor behavior per stage
-  - Dendrograms (Agglomerative)
-- Exported clustered datasets and summaries
+| Dataset | Test engines | Baseline RMSE | Sensor-model RMSE | Sensor-model MAE |
+| --- | ---: | ---: | ---: | ---: |
+| FD001 | 100 | 39.85 | **19.75** | 14.71 |
+| FD002 | 259 | 41.56 | **27.91** | 19.90 |
+| FD003 | 100 | 48.35 | **18.34** | 13.80 |
+| FD004 | 248 | 61.46 | **28.61** | 21.39 |
 
-### Phase 2.5: Manual Cluster Verification and Correction
-- After clustering, manually verified degradation stage progression
-- Plotted top variance sensors and reviewed sensor behavior across clusters
-- Detected coinciding stages using mean sensor comparisons
-- Applied manual relabeling wherever cluster stages overlapped or were misordered
-- Saved corrected datasets: `corrected_clustered_train_FD00x.csv`
-- Ensured high-quality health stage labels for better future model training
+Errors are in cycles and lower is better. The baseline subtracts the observed cycle from the median training-engine lifetime. The model uses gradient boosting over sensor levels, trailing means and lagged changes. For each test engine, evaluation uses its last observed cycle and the supplied reference life. The included FD004 reference has 248 test engines.
 
-### Phase 3 (Upcoming): Classification
-- Will train supervised models to classify the degradation stage of each engine cycle using selected sensor features
+```mermaid
+flowchart LR
+  A["C-MAPSS sensor histories"] --> B["Past-only features by engine"]
+  B --> C["Engine-level validation split"]
+  C --> D["Train on all training engines"]
+  D --> E["Score official truncated test engines"]
+  E --> F["Metrics, predictions and chart"]
+```
 
----
+Features see only current and earlier cycles for the same engine. Validation holds out entire engines and scores a truncated prefix from each. Training targets are capped at 125 cycles. Official test labels stay uncapped and are used only for evaluation. The benchmark uses simulated telemetry, with scope for model comparison and experimentation. Field maintenance decisions would require independently validated assets and operations data.
 
-## Key Files and Quick Access
+## Explore the original experiments
 
-### Data (`/data`)
-- `train_FD00x.txt`, `test_FD00x.txt`, `RUL_FD00x.txt` — Original CMAPSS data
-- `clean_train_FD00x.csv` — Normalized datasets after preprocessing
-- `clustered_train_FD00x.csv` — Datasets after KMeans/Agglomerative clustering
-- `corrected_clustered_train_FD00x.csv` — Manually corrected and verified clustered datasets
+| Path | Contents |
+| --- | --- |
+| [Data cleaning](notebooks/01_data_cleaning.ipynb) and [clustering](notebooks/02_clustering.ipynb) | Preprocessing and exploratory degradation clusters |
+| [Stage classification](notebooks/phase3) | Supervised models using the project's corrected cluster labels |
+| [RUL regression](notebooks/phase4) | Original regressors and diagnostic plots |
+| [Risk scoring](notebooks/phase5) | Original risk experiments for FD001 and FD003 |
+| [maintenance/benchmark.py](maintenance/benchmark.py) | Runnable benchmark from raw sensor files |
 
-### Notebooks (`/notebooks`)
-- `01_data_cleaning.ipynb` — Phase 1: Preprocessing, normalization, heatmaps
-- `02_clustering.ipynb` — Phase 2: Clustering, visualization, evaluation
-- `02.5_cluster_verification.ipynb` — Phase 2.5: Manual cluster stage verification and correction
-
-### Visuals (`/figures`)
-- PCA / t-SNE cluster projections
-- Cluster distribution and stage-time trends
-- Top sensor plots
-- Elbow curves and dendrograms
-- Correlation heatmaps (before vs. after normalization)
-- Manual cluster verification plots (Phase 2.5)
-
-### Reports and Insights (`/report`)
-- `silhouette_scores.json`, `silhouette_summary.md` — Clustering evaluation
-- `elbow_scores.json`, `elbow_summary.md` — WCSS summary for KMeans
-- `top_variance_sensors.json` — Top informative sensors
-- `cluster_summaries/` — Mean sensor values per cluster stage
-
-### Scripts (`/scripts`)
-- `data_cleaning.py` — Reusable version of Phase 1 pipeline
-- `clustering_analysis.py` — Phase 2 clustering and visual generation
-- `cluster_verification.py` — Phase 2.5 manual cluster verification and correction
-
----
-
-## Contributors
-
-See `/report/contributors.txt` for team member names.
-
----
-
-## Final Report
-
-A consolidated project report will be compiled at the end of Phase 5 using Typst or LaTeX.
-
----
-
-## Deadline
-
-Final submission due: **May 5**
+[NASA C-MAPSS dataset documentation](https://catalog.data.gov/dataset/cmapss-jet-engine-simulated-data) · [Project contributors](report/contributors.txt)
