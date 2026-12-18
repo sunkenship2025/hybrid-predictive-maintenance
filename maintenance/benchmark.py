@@ -75,6 +75,8 @@ def evaluate(subset, data_dir):
     validation_model = estimator().fit(train_features.iloc[fit_rows], fit_target.iloc[fit_rows])
     val_prediction = np.maximum(0, validation_model.predict(train_features.loc[heldout_index]))
     validation = score(y.loc[heldout_index].to_numpy(), val_prediction)
+    fit_lifetimes = train.iloc[fit_rows].groupby("engine")["cycle"].max().to_numpy()
+    validation_naive = baseline(train.loc[heldout_index, "cycle"].to_numpy(), fit_lifetimes)
 
     model = estimator().fit(train_features, fit_target)
     last = test.groupby("engine", sort=True).tail(1)
@@ -86,6 +88,7 @@ def evaluate(subset, data_dir):
     summary = {
         "train_engines": int(train["engine"].nunique()), "validation_engines": len(heldout_index),
         "test_engines": len(last), "validation_model": validation,
+        "validation_baseline": score(y.loc[heldout_index].to_numpy(), validation_naive),
         "official_test_model": score(actual, predicted), "official_test_baseline": score(actual, naive),
     }
     rows = pd.DataFrame({
