@@ -1,5 +1,7 @@
 # Hybrid Predictive Maintenance
 
+[Workflow overview](#workflow-overview) · [Quick check](#quick-check) · [Screens and results](#screens-and-results)
+
 Estimate the remaining useful life of simulated turbofan engines and explore how their sensor profiles change as they degrade. The project pairs an auditable C-MAPSS benchmark with the team's notebooks on degradation-stage classification, RUL regression, and risk scoring.
 
 ![Official C-MAPSS test RMSE comparing the sensor model and lifetime baseline across all four subsets](results/rul-benchmark.png)
@@ -48,3 +50,29 @@ Features see only current and earlier cycles for the same engine. Validation hol
 | [maintenance/benchmark.py](maintenance/benchmark.py) | Runnable benchmark from raw sensor files |
 
 [NASA C-MAPSS dataset documentation](https://catalog.data.gov/dataset/cmapss-jet-engine-simulated-data) · [Project contributors](report/contributors.txt)
+
+## Workflow overview
+
+![Remaining-life benchmark](docs/workflow.svg)
+
+1. Read C-MAPSS data.
+2. Prepare sensor features.
+3. Estimate useful life.
+4. Compare test errors.
+
+## Quick check
+
+1. Run the benchmark against the four C-MAPSS subsets.
+2. Open the metrics report.
+3. Compare the sensor model with the lifetime baseline.
+4. Read the result for each subset.
+
+**Expected result.** The report contains scores for FD001, FD002, FD003, and FD004. Review each subset before you compare models.
+
+**If the check fails.** Check that the input directory contains the C-MAPSS train, test, and remaining-life files for each requested subset.
+
+## Screens and results
+
+![Sensor profiles by operating stage](figures/FD002_Stage_TimeProfile.png)
+
+![Recorded clustering in principal-component space](figures/FD002_PCA_KMeans.png)
