@@ -6,21 +6,25 @@
     "validation_model": {
       "mae_cycles": 19.311,
       "rmse_cycles": 24.367,
+      "overestimate_gt10_pct": 45.0,
       "phm_score": 398.336
     },
     "validation_baseline": {
       "mae_cycles": 36.6,
       "rmse_cycles": 41.778,
+      "overestimate_gt10_pct": 40.0,
       "phm_score": 1534.317
     },
     "official_test_model": {
       "mae_cycles": 14.707,
       "rmse_cycles": 19.745,
+      "overestimate_gt10_pct": 26.0,
       "phm_score": 732.387
     },
     "official_test_baseline": {
       "mae_cycles": 31.05,
       "rmse_cycles": 39.849,
+      "overestimate_gt10_pct": 37.0,
       "phm_score": 26926.82
     }
   },
@@ -31,21 +35,25 @@
     "validation_model": {
       "mae_cycles": 23.685,
       "rmse_cycles": 28.106,
+      "overestimate_gt10_pct": 65.38,
       "phm_score": 1882.801
     },
     "validation_baseline": {
       "mae_cycles": 31.712,
       "rmse_cycles": 40.247,
+      "overestimate_gt10_pct": 46.15,
       "phm_score": 8465.178
     },
     "official_test_model": {
       "mae_cycles": 19.902,
       "rmse_cycles": 27.909,
+      "overestimate_gt10_pct": 21.24,
       "phm_score": 10040.709
     },
     "official_test_baseline": {
       "mae_cycles": 33.486,
       "rmse_cycles": 41.564,
+      "overestimate_gt10_pct": 34.75,
       "phm_score": 118432.345
     }
   },
@@ -56,21 +64,25 @@
     "validation_model": {
       "mae_cycles": 17.39,
       "rmse_cycles": 23.137,
+      "overestimate_gt10_pct": 25.0,
       "phm_score": 610.905
     },
     "validation_baseline": {
       "mae_cycles": 40.625,
       "rmse_cycles": 55.186,
+      "overestimate_gt10_pct": 55.0,
       "phm_score": 57611.848
     },
     "official_test_model": {
       "mae_cycles": 13.798,
       "rmse_cycles": 18.344,
+      "overestimate_gt10_pct": 28.0,
       "phm_score": 671.961
     },
     "official_test_baseline": {
       "mae_cycles": 38.04,
       "rmse_cycles": 48.353,
+      "overestimate_gt10_pct": 44.0,
       "phm_score": 113091.557
     }
   },
@@ -81,21 +93,25 @@
     "validation_model": {
       "mae_cycles": 25.423,
       "rmse_cycles": 30.734,
+      "overestimate_gt10_pct": 50.0,
       "phm_score": 1691.452
     },
     "validation_baseline": {
       "mae_cycles": 57.88,
       "rmse_cycles": 67.167,
+      "overestimate_gt10_pct": 48.0,
       "phm_score": 153165.718
     },
     "official_test_model": {
       "mae_cycles": 21.388,
       "rmse_cycles": 28.614,
+      "overestimate_gt10_pct": 27.02,
       "phm_score": 5771.166
     },
     "official_test_baseline": {
       "mae_cycles": 50.484,
       "rmse_cycles": 61.458,
+      "overestimate_gt10_pct": 44.76,
       "phm_score": 3022698.721
     }
   }

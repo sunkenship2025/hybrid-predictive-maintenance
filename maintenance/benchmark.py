@@ -26,10 +26,19 @@ def load_cycles(path):
         raise ValueError(f"{path.name} must contain finite rows with {len(COLUMNS)} columns.")
     frame.columns = COLUMNS
     frame = frame.sort_values(["engine", "cycle"]).reset_index(drop=True)
+    if not np.array_equal(frame["engine"].unique(), np.arange(1, frame["engine"].nunique() + 1)):
+        raise ValueError(f"{path.name}: engine IDs must be consecutive integers starting at 1.")
     cycle = frame.groupby("engine").cumcount() + 1
     if not frame["cycle"].eq(cycle).all():
         raise ValueError(f"{path.name}: each engine needs one row per cycle starting at 1.")
     return frame
+
+
+def load_reference(path, engines):
+    values = pd.read_csv(path, sep=r"\s+", header=None)
+    if values.shape != (engines, 1) or not np.isfinite(values).all().all() or (values < 0).any().any():
+        raise ValueError(f"{path.name}: expected one nonnegative finite RUL per engine, in ID order.")
+    return values.iloc[:, 0].to_numpy()
 
 
 def features(frame):
@@ -45,6 +54,7 @@ def score(actual, predicted):
     return {
         "mae_cycles": round(float(mean_absolute_error(actual, predicted)), 3),
         "rmse_cycles": round(float(root_mean_squared_error(actual, predicted)), 3),
+        "overestimate_gt10_pct": round(float(np.mean(error > 10) * 100), 2),
         "phm_score": round(float(penalty.sum()), 3),
     }
 
@@ -61,6 +71,7 @@ def estimator():
 def evaluate(subset, data_dir):
     train = load_cycles(data_dir / f"train_{subset}.txt")
     test = load_cycles(data_dir / f"test_{subset}.txt")
+    actual = load_reference(data_dir / f"RUL_{subset}.txt", test["engine"].nunique())
     max_cycle = train.groupby("engine")["cycle"].transform("max")
     y = max_cycle - train["cycle"]
     train_features = features(train)
@@ -80,9 +91,6 @@ def evaluate(subset, data_dir):
 
     model = estimator().fit(train_features, fit_target)
     last = test.groupby("engine", sort=True).tail(1)
-    actual = pd.read_csv(data_dir / f"RUL_{subset}.txt", sep=r"\s+", header=None).to_numpy().ravel()
-    if len(actual) != len(last) or not np.isfinite(actual).all() or (actual < 0).any():
-        raise ValueError(f"{subset}: one finite nonnegative reference RUL is required per test engine.")
     predicted = np.maximum(0, model.predict(features(test).loc[last.index]))
     naive = baseline(last["cycle"].to_numpy(), train.groupby("engine")["cycle"].max().to_numpy())
     summary = {
@@ -106,7 +114,7 @@ def plot_results(results, target):
     fig, ax = plt.subplots(figsize=(9.2, 4.5), facecolor="#f3efe6", layout="constrained")
     ax.set_facecolor("#f3efe6")
     old = ax.bar(x - .18, base, .32, label="Median-lifetime baseline", color="#a89e8b")
-    new = ax.bar(x + .18, model, .32, label="Sensor model", color="#245644")
+    new = ax.bar(x + .18, model, .32, label="Sensor model", color="#34578c")
     ax.bar_label(old, fmt="%.1f", padding=4, fontsize=9)
     ax.bar_label(new, fmt="%.1f", padding=4, fontsize=9)
     ax.set_ylim(0, max(*model, *base) * 1.25)

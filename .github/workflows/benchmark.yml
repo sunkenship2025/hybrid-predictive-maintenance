@@ -22,6 +22,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-benchmark.txt
       - run: python -m pip install -r requirements-benchmark.txt
+      - run: python -m unittest test_benchmark
       - run: python -m maintenance.benchmark --output benchmark-run
       - name: Check the evaluation artifacts
         run: |

@@ -24,6 +24,8 @@ Use `--subset FD001` for a shorter run. The command writes [metrics](results/met
 | FD003 | 100 | 48.35 | **18.34** | 13.80 |
 | FD004 | 248 | 61.46 | **28.61** | 21.39 |
 
+The [metrics file](results/metrics.json) also records how often the forecast exceeds the actual life by more than 10 cycles. On the official tests, the model crosses this threshold for 26.00% of FD001, 21.24% of FD002, 28.00% of FD003 and 27.02% of FD004. Use this measure to inspect optimistic errors. The threshold serves only as a diagnostic.
+
 Errors are in cycles and lower is better. The baseline subtracts the observed cycle from the median training-engine lifetime. The model uses gradient boosting over sensor levels, trailing means and lagged changes. For each test engine, evaluation uses its last observed cycle and the supplied reference life. The included FD004 reference has 248 test engines.
 
 ```mermaid
