@@ -3,11 +3,22 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
-from maintenance.benchmark import COLUMNS, load_cycles, load_reference, score
+from maintenance.benchmark import COLUMNS, adjusted_features, load_cycles, load_reference, score
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_adjusted_windows_do_not_use_future_or_other_engine_history(self):
+        frame = pd.DataFrame(np.ones((40, len(COLUMNS))), columns=COLUMNS)
+        frame["engine"] = np.repeat([1, 2], 20)
+        frame["sensor_2"] = np.arange(40, dtype=float)
+        fit = frame.iloc[:20].copy()
+        before = adjusted_features(frame, fit)
+        frame.loc[19, "sensor_2"] += 500
+        after = adjusted_features(frame, fit)
+        pd.testing.assert_frame_equal(before.drop(19), after.drop(19))
+
     def test_reference_requires_one_row_per_engine(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder, "rul.txt")

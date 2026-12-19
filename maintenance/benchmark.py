@@ -48,6 +48,20 @@ def features(frame):
     return pd.concat([frame.drop(columns="engine"), means.add_suffix("_mean5"), lag.add_suffix("_delta5")], axis=1)
 
 
+def adjusted_features(frame, fit):
+    """Learn operating-condition offsets exclusively on the fitting engines."""
+    groups = fit.groupby(fit["setting_1"].round())[SENSORS]
+    regime = frame["setting_1"].round()
+    center = groups.mean().reindex(regime).set_axis(frame.index).fillna(fit[SENSORS].mean())
+    scale = groups.std().reindex(regime).set_axis(frame.index).fillna(fit[SENSORS].std())
+    scaled = (frame[SENSORS] - center) / scale.mask(scale < 1e-6, 1.0)
+    engines = scaled.groupby(frame["engine"], sort=False)
+    smooth = engines.rolling(15, min_periods=1).mean().droplevel(0).reindex(frame.index)
+    delta = smooth - smooth.groupby(frame["engine"]).shift(15)
+    return pd.concat([frame[["cycle"]], scaled, smooth.add_suffix("_mean15"),
+                      delta.fillna(0).add_suffix("_delta15")], axis=1)
+
+
 def score(actual, predicted):
     error = predicted - actual
     penalty = np.expm1(np.where(error < 0, -error / 13, error / 10))
@@ -89,13 +103,26 @@ def evaluate(subset, data_dir):
     fit_lifetimes = train.iloc[fit_rows].groupby("engine")["cycle"].max().to_numpy()
     validation_naive = baseline(train.loc[heldout_index, "cycle"].to_numpy(), fit_lifetimes)
 
+    # Choose the recipe before scoring the official test engines.
+    adjusted = adjusted_features(train, train.iloc[fit_rows])
+    candidate = estimator().fit(adjusted.iloc[fit_rows], fit_target.iloc[fit_rows])
+    candidate_val = score(y.loc[heldout_index].to_numpy(),
+                          np.maximum(0, candidate.predict(adjusted.loc[heldout_index])))
+    use_adjusted = candidate_val["rmse_cycles"] < validation["rmse_cycles"]
+    if use_adjusted:
+        train_features = adjusted_features(train, train)
+        test_features = adjusted_features(test, train)
+    else:
+        test_features = features(test)
     model = estimator().fit(train_features, fit_target)
     last = test.groupby("engine", sort=True).tail(1)
-    predicted = np.maximum(0, model.predict(features(test).loc[last.index]))
+    predicted = np.maximum(0, model.predict(test_features.loc[last.index]))
     naive = baseline(last["cycle"].to_numpy(), train.groupby("engine")["cycle"].max().to_numpy())
     summary = {
         "train_engines": int(train["engine"].nunique()), "validation_engines": len(heldout_index),
-        "test_engines": len(last), "validation_model": validation,
+        "test_engines": len(last), "validation_model": candidate_val if use_adjusted else validation,
+        "selected_recipe": "condition_adjusted" if use_adjusted else "raw",
+        "validation_candidates": {"raw": validation, "condition_adjusted": candidate_val},
         "validation_baseline": score(y.loc[heldout_index].to_numpy(), validation_naive),
         "official_test_model": score(actual, predicted), "official_test_baseline": score(actual, naive),
     }

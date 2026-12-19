@@ -17,14 +17,16 @@ Use `--subset FD001` for a shorter run. The command writes [metrics](results/met
 
 ## Official test results
 
-| Dataset | Test engines | Baseline RMSE | Sensor-model RMSE | Sensor-model MAE |
-| --- | ---: | ---: | ---: | ---: |
-| FD001 | 100 | 39.85 | **19.75** | 14.71 |
-| FD002 | 259 | 41.56 | **27.91** | 19.90 |
-| FD003 | 100 | 48.35 | **18.34** | 13.80 |
-| FD004 | 248 | 61.46 | **28.61** | 21.39 |
+| Dataset | Test engines | Lifetime baseline RMSE | Prior sensor RMSE | Adjusted RMSE | Adjusted MAE |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FD001 | 100 | 39.85 | 19.75 | **14.52** | 10.52 |
+| FD002 | 259 | 41.56 | 27.91 | **26.25** | 17.44 |
+| FD003 | 100 | 48.35 | 18.34 | **14.85** | 10.70 |
+| FD004 | 248 | 61.46 | 28.61 | **26.31** | 18.53 |
 
-The [metrics file](results/metrics.json) also records how often the forecast exceeds the actual life by more than 10 cycles. On the official tests, the model crosses this threshold for 26.00% of FD001, 21.24% of FD002, 28.00% of FD003 and 27.02% of FD004. Use this measure to inspect optimistic errors. The threshold serves only as a diagnostic.
+The [prior run](https://github.com/sunkenship2025/hybrid-predictive-maintenance/blob/b172877/results/metrics.json) used five-cycle windows. The new candidate estimates the sensor mean and scale for each rounded value of operating setting 1. It uses 15-cycle trailing averages and changes. Both the normalization and the estimator fit only on training engines. The candidate with the lower validation RMSE wins for each subset. All four validation splits selected the adjusted model. The official test sets have been evaluated before, so these comparisons need confirmation on new engines.
+
+The [metrics file](results/metrics.json) also records how often the forecast exceeds the actual life by more than 10 cycles. On the official tests, the model crosses this threshold for 23.00% of FD001, 18.53% of FD002, 17.00% of FD003 and 22.18% of FD004. Use this measure to inspect optimistic errors. The threshold serves only as a diagnostic.
 
 Errors are in cycles and lower is better. The baseline subtracts the observed cycle from the median training-engine lifetime. The model uses gradient boosting over sensor levels, trailing means and lagged changes. For each test engine, evaluation uses its last observed cycle and the supplied reference life. The included FD004 reference has 248 test engines.
 
@@ -37,7 +39,7 @@ flowchart LR
   E --> F["Metrics, predictions and chart"]
 ```
 
-Features see only current and earlier cycles for the same engine. Validation holds out entire engines and scores a truncated prefix from each. Training targets are capped at 125 cycles. Official test labels stay uncapped and are used only for evaluation. The benchmark uses simulated telemetry, with scope for model comparison and experimentation. Field maintenance decisions would require independently validated assets and operations data.
+At prediction time, each window uses only current and earlier cycles from the same engine. Validation holds out entire engines and scores a truncated prefix from each. Training targets are capped at 125 cycles. Official test labels stay uncapped and are used only for evaluation. The benchmark uses simulated telemetry, with scope for model comparison and experimentation. Field maintenance decisions would require independently validated assets and operations data.
 
 The metrics report also includes a validation baseline for each subset. It calculates the typical engine life from the validation fit group. It scores the baseline and the sensor model on the same held-out engine prefixes.
 
