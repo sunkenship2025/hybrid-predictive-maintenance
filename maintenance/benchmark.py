@@ -82,48 +82,90 @@ def estimator():
                                          early_stopping=False, random_state=42)
 
 
+PREFIXES = (.25, .50, .75, .90)
+
+
+def validation_indices(heldout):
+    """Sample each withheld trajectory at several ages, using length only for scoring."""
+    lengths = heldout.groupby("engine")["cycle"].transform("max")
+    return {
+        fraction: heldout.index[heldout["cycle"].eq((lengths * fraction).round().clip(lower=1))]
+        for fraction in PREFIXES
+    }
+
+
+def smooth_life(frame, predictions, window=10):
+    """Average predicted failure cycles, then subtract the current cycle."""
+    end_of_life = frame["cycle"] + np.asarray(predictions)
+    mean = end_of_life.groupby(frame["engine"], sort=False).rolling(window, min_periods=1).mean()
+    return (mean.droplevel(0).reindex(frame.index) - frame["cycle"]).clip(lower=0)
+
+
+def wear_features(frame, fit):
+    """Measure drift from the first 20 readings, using shorter prefixes at startup."""
+    adjusted = adjusted_features(frame, fit)
+    levels = adjusted[SENSORS]
+    keys = frame["engine"]
+    first = levels.where(frame["cycle"] <= 20, axis=0)
+    initial = first.groupby(keys, sort=False).expanding().mean().droplevel(0).reindex(frame.index)
+    recent = levels.groupby(keys, sort=False).ewm(span=12, adjust=False).mean().droplevel(0).reindex(frame.index)
+    return pd.concat([frame[["cycle"]], recent.add_suffix("_recent"),
+                      (recent - initial).add_suffix("_wear")], axis=1)
+
+
+def predict_paths(fit, target, observed, transform):
+    if transform is features:
+        x, inputs = features(fit), features(observed)
+    else:
+        x, inputs = transform(fit, fit), transform(observed, fit)
+    model = estimator().fit(x, target)
+    return pd.Series(model.predict(inputs), index=observed.index).clip(lower=0)
+
+
 def evaluate(subset, data_dir):
     train = load_cycles(data_dir / f"train_{subset}.txt")
-    test = load_cycles(data_dir / f"test_{subset}.txt")
-    actual = load_reference(data_dir / f"RUL_{subset}.txt", test["engine"].nunique())
-    max_cycle = train.groupby("engine")["cycle"].transform("max")
-    y = max_cycle - train["cycle"]
-    train_features = features(train)
+    y = train.groupby("engine")["cycle"].transform("max") - train["cycle"]
     fit_rows, heldout_rows = next(GroupShuffleSplit(test_size=.2, random_state=42).split(
-        train_features, y, groups=train["engine"]
+        train, groups=train["engine"]
     ))
-    # Score an observed prefix of each withheld engine to avoid the last-row RUL=0 shortcut.
-    heldout = train.iloc[heldout_rows]
-    prefix_end = (max_cycle.loc[heldout.index] * .70).round().clip(lower=1)
-    heldout_index = heldout.index[heldout["cycle"].eq(prefix_end)]
+    fit, heldout = train.iloc[fit_rows], train.iloc[heldout_rows]
+    prefixes = validation_indices(heldout)
+    indices = np.concatenate(list(prefixes.values()))
     fit_target = y.clip(upper=125)
-    validation_model = estimator().fit(train_features.iloc[fit_rows], fit_target.iloc[fit_rows])
-    val_prediction = np.maximum(0, validation_model.predict(train_features.loc[heldout_index]))
-    validation = score(y.loc[heldout_index].to_numpy(), val_prediction)
-    fit_lifetimes = train.iloc[fit_rows].groupby("engine")["cycle"].max().to_numpy()
-    validation_naive = baseline(train.loc[heldout_index, "cycle"].to_numpy(), fit_lifetimes)
+    raw = predict_paths(fit, fit_target.loc[fit.index], heldout, features)
+    adjusted = predict_paths(fit, fit_target.loc[fit.index], heldout, adjusted_features)
+    wear = predict_paths(fit, fit_target.loc[fit.index], heldout, wear_features)
+    paths = {
+        "raw": raw,
+        "condition_adjusted": adjusted,
+        "trajectory": smooth_life(heldout, adjusted),
+        "wear_blend": (adjusted + wear) / 2,
+    }
+    validation = {key: score(y.loc[indices].to_numpy(), path.loc[indices].to_numpy())
+                  for key, path in paths.items()}
+    selected = min(validation, key=lambda key: validation[key]["rmse_cycles"])
+    fit_lifetimes = fit.groupby("engine")["cycle"].max().to_numpy()
+    validation_naive = baseline(train.loc[indices, "cycle"].to_numpy(), fit_lifetimes)
 
-    # Choose the recipe before scoring the official test engines.
-    adjusted = adjusted_features(train, train.iloc[fit_rows])
-    candidate = estimator().fit(adjusted.iloc[fit_rows], fit_target.iloc[fit_rows])
-    candidate_val = score(y.loc[heldout_index].to_numpy(),
-                          np.maximum(0, candidate.predict(adjusted.loc[heldout_index])))
-    use_adjusted = candidate_val["rmse_cycles"] < validation["rmse_cycles"]
-    if use_adjusted:
-        train_features = adjusted_features(train, train)
-        test_features = adjusted_features(test, train)
-    else:
-        test_features = features(test)
-    model = estimator().fit(train_features, fit_target)
+    test = load_cycles(data_dir / f"test_{subset}.txt")
     last = test.groupby("engine", sort=True).tail(1)
-    predicted = np.maximum(0, model.predict(test_features.loc[last.index]))
+    path = predict_paths(train, fit_target, test, features if selected == "raw" else adjusted_features)
+    if selected == "wear_blend":
+        path = (path + predict_paths(train, fit_target, test, wear_features)) / 2
+    if selected == "trajectory":
+        path = smooth_life(test, path)
+    predicted = path.loc[last.index].to_numpy()
+    actual = load_reference(data_dir / f"RUL_{subset}.txt", len(last))
     naive = baseline(last["cycle"].to_numpy(), train.groupby("engine")["cycle"].max().to_numpy())
     summary = {
-        "train_engines": int(train["engine"].nunique()), "validation_engines": len(heldout_index),
-        "test_engines": len(last), "validation_model": candidate_val if use_adjusted else validation,
-        "selected_recipe": "condition_adjusted" if use_adjusted else "raw",
-        "validation_candidates": {"raw": validation, "condition_adjusted": candidate_val},
-        "validation_baseline": score(y.loc[heldout_index].to_numpy(), validation_naive),
+        "train_engines": int(train["engine"].nunique()), "validation_engines": heldout["engine"].nunique(),
+        "test_engines": len(last), "validation_model": validation[selected],
+        "selected_recipe": selected, "validation_candidates": validation,
+        "validation_by_age": {
+            f"{fraction:.0%}": score(y.loc[idx].to_numpy(), paths[selected].loc[idx].to_numpy())
+            for fraction, idx in prefixes.items()
+        },
+        "validation_baseline": score(y.loc[indices].to_numpy(), validation_naive),
         "official_test_model": score(actual, predicted), "official_test_baseline": score(actual, naive),
     }
     rows = pd.DataFrame({

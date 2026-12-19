@@ -2,9 +2,9 @@ name: C-MAPSS benchmark
 
 on:
   push:
-    paths: ['maintenance/**', 'data/*.txt', 'requirements-benchmark.txt', '.github/workflows/benchmark.yml']
+    paths: ['maintenance/**', 'test_benchmark.py', 'data/*.txt', 'requirements-benchmark.txt', '.github/workflows/benchmark.yml']
   pull_request:
-    paths: ['maintenance/**', 'data/*.txt', 'requirements-benchmark.txt', '.github/workflows/benchmark.yml']
+    paths: ['maintenance/**', 'test_benchmark.py', 'data/*.txt', 'requirements-benchmark.txt', '.github/workflows/benchmark.yml']
   workflow_dispatch:
 
 permissions:
